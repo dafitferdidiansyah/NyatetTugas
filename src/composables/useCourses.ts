@@ -1,6 +1,7 @@
 import { ref, onMounted } from 'vue';
 import { storageService } from '@/services/storage';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { sendMatkulToGAS } from '@/services/telegramService';
 
 const STORAGE_KEY = 'my_courses_app';
 
@@ -79,6 +80,7 @@ export function useCourses() {
     courses.value.push(newCourse);
     saveCourses();
     scheduleMatkulNotification(newCourse); 
+    sendMatkulToGAS(newCourse, 'save');
   };
 
   const updateCourse = (id: number, updatedCourse: Partial<Course>) => {
@@ -87,6 +89,7 @@ export function useCourses() {
       courses.value[index] = { ...courses.value[index], ...updatedCourse };
       saveCourses();
       scheduleMatkulNotification(courses.value[index]); 
+      sendMatkulToGAS(courses.value[index], 'save');
     }
   };
 
@@ -94,6 +97,7 @@ export function useCourses() {
     courses.value = courses.value.filter(c => c.id !== id);
     saveCourses();
     cancelMatkulNotification(id); 
+    sendMatkulToGAS({ id: id }, 'delete');
   };
 
   const importCourses = (newCourses: Course[]) => {

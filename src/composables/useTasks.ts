@@ -2,7 +2,8 @@ import { ref, onMounted } from 'vue';
 import { useNotifications } from './useNotifications';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { storageService } from '@/services/storage';
-
+import { sendTaskToGAS } from '@/services/telegramService';
+import { useCourses } from './useCourses';
 const STORAGE_KEY = 'my_tasks_app';
 const APP_FOLDER = 'NyatetTugas'; // Folder publik di Documents
 
@@ -80,6 +81,12 @@ export function useTasks() {
     tasks.value.unshift(newTask);
     saveTasks();
     scheduleNotification(newTask);
+    const { courses } = useCourses();
+    const courseObj = courses.value.find(c => c.id === newTask.courseId);
+    const courseName = courseObj ? courseObj.name : 'Umum'; 
+
+    // --- KIRIM DENGAN NAMA MATKUL ASLI ---
+    sendTaskToGAS(newTask, courseName);
   };
 
   const updateTask = async (id: number, updates: Partial<Task>) => {
@@ -99,11 +106,21 @@ export function useTasks() {
         }
       }
 
+
       tasks.value[index] = { ...oldTask, ...updates };
       saveTasks();
       const updatedTask = tasks.value[index];
-      if (updatedTask.completed) cancelNotification(id);
-      else scheduleNotification(updatedTask);
+
+      const { courses } = useCourses();
+      const courseObj = courses.value.find(c => c.id === updatedTask.courseId);
+      const courseName = courseObj ? courseObj.name : 'Umum';
+      if (updatedTask.completed){ 
+        cancelNotification(id);
+        sendTaskToGAS(updatedTask, courseName, 'delete');
+      }
+      else {scheduleNotification(updatedTask);
+        sendTaskToGAS(updatedTask, courseName, 'save');
+      }
     }
   };
 
@@ -116,7 +133,7 @@ export function useTasks() {
         await deletePhysicalFile(file.filePath);
       }
     }
-    
+    sendTaskToGAS({ id: id } as any, '', 'delete');
     tasks.value = tasks.value.filter(t => t.id !== id);
     saveTasks();
     cancelNotification(id);
