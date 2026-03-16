@@ -40,6 +40,8 @@ export function useCourses() {
 
     const [hours, minutes] = course.time.split(':').map(Number);
     const dateObj = new Date();
+    
+    // Notif disetel 15 menit sebelum matkul
     dateObj.setHours(hours, minutes - 15, 0, 0);
 
     if (dateObj.getHours() > hours) {
@@ -48,13 +50,36 @@ export function useCourses() {
 
     const safeId = Number(course.id.toString().slice(-9));
 
+    // Kumpulan kalimat bacotan random biar nggak bosen
+    const bacotanTitel = [
+      "🚨 WOI BANGUN MATKUL! 🚨",
+      "💀 DOSEN UDAH OTW! 💀",
+      "🏃‍♂️ GASS KAMPUS SEKARANG! 🏃‍♂️",
+      "⚠️ JATAH ABSEN UDAH NIPIS! ⚠️"
+    ];
+    
+    const bacotanBody = [
+      `Buruan ke ruang ${course.room}! Matkul ${course.name} mulai jam ${course.time}. Jangan nitip absen mulu lu!`,
+      `Bentar lagi ${course.name} jam ${course.time}. Kalo lu telat mending gausah masuk sekalian! Gas ruang ${course.room} cepet!`,
+      `Woi! ${course.name} 15 menit lagi! Cuci muka pake air es terus lari ke ${course.room} sekarang!`,
+      `Jangan mager! Dosen ${course.lecturer ? course.lecturer : 'lu'} bentar lagi masuk ruang ${course.room} jam ${course.time}. Cepet!!`
+    ];
+
+    // Pilih bacotan secara acak
+    const randomIdx = Math.floor(Math.random() * bacotanTitel.length);
+
     await LocalNotifications.schedule({
       notifications: [
         {
           id: safeId, 
-          title: `🚨 MATKUL SEBENTAR LAGI!`,
-          body: `${course.name} di ruang ${course.room} mulai jam ${course.time}. Jangan telat!`,
+          title: bacotanTitel[randomIdx],
+          body: bacotanBody[randomIdx],
           channelId: 'channel_matkul_brutal', 
+          
+          // Biar notifnya tetep nyebelin dan gak gampang ke-swipe kepencet
+          autoCancel: false,
+          iconColor: '#FF4500', // Warna orange kemerahan
+          
           schedule: {
             on: {
               weekday: weekday,
