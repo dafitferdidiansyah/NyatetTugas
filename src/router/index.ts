@@ -28,6 +28,11 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'courses',
         component: () => import('@/views/CoursesPage.vue')
+      },
+      // TAMBAHKAN INI (Tab 4)
+      {
+        path: 'settings',
+        component: () => import('@/views/SettingsPage.vue')
       }
     ]
   }

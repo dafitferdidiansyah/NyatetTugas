@@ -1,133 +1,74 @@
-import { ref, onMounted } from 'vue';
-import { storageService } from '@/services/storage';
-import { LocalNotifications } from '@capacitor/local-notifications';
+import { ref } from 'vue';
+import { useNotifications } from './useNotifications';
+import { databaseService } from '@/services/database';
 
-const STORAGE_KEY = 'my_courses_app';
-
-export interface Course {
-  id: number;
-  name: string;
-  lecturer: string;
-  day: string;
-  time: string; // Waktu Mulai (Patokan Alarm)
-  endTime?: string;
-  room: string;
-}
+export interface Course { id: number; name: string; lecturer: string; day: string; time: string; endTime?: string; room: string; }
 
 const courses = ref<Course[]>([]);
+let isLoaded = false;
 
 export function useCourses() {
-  const loadCourses = () => {
-    courses.value = storageService.get<Course[]>(STORAGE_KEY, []);
+  const { scheduleMatkulNotif, cancelMatkulNotif } = useNotifications();
+
+  const loadCourses = async () => {
+    if (isLoaded) return;
+    try {
+      const db = databaseService.getDb();
+      if (!db) return; // ANTI-CRASH (Cegah layar hitam)
+      const result = await db.query('SELECT * FROM courses');
+      if (result.values) { courses.value = result.values as Course[]; }
+      isLoaded = true;
+    } catch (e) { console.error('Gagal meload matkul', e); }
   };
 
-  const saveCourses = () => {
-    storageService.set(STORAGE_KEY, courses.value);
+  const addCourse = async (course: Omit<Course, 'id'>) => {
+    const newId = Date.now();
+    const newCourse = { id: newId, ...course };
+    try {
+      const db = databaseService.getDb();
+      if (!db) return; // ANTI-CRASH
+      await db.run(`INSERT INTO courses (id, name, lecturer, day, time, endTime, room) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [newId, newCourse.name, newCourse.lecturer, newCourse.day, newCourse.time, newCourse.endTime || '', newCourse.room]);
+      courses.value.push(newCourse);
+      scheduleMatkulNotif(newCourse);
+    } catch (e) { console.error('Gagal insert matkul', e); }
   };
 
-  // --- ALGORITMA PENJADWALAN MATKUL ---
-  const scheduleMatkulNotification = async (course: Course) => {
-    if (!course.day || !course.time) return;
-
-    // Catatan: Pembuatan channel dan request permission dihapus dari sini
-    // karena sudah di-handle sepenuhnya oleh useNotifications.ts
-
-    const dayMap: Record<string, number> = {
-      'Minggu': 1, 'Senin': 2, 'Selasa': 3, 'Rabu': 4, 'Kamis': 5, 'Jumat': 6, 'Sabtu': 7
-    };
-    let weekday = dayMap[course.day];
-    if (!weekday) return;
-
-    const [hours, minutes] = course.time.split(':').map(Number);
-    const dateObj = new Date();
-    
-    // Notif disetel 15 menit sebelum matkul
-    dateObj.setHours(hours, minutes - 15, 0, 0);
-
-    if (dateObj.getHours() > hours) {
-      weekday = weekday === 1 ? 7 : weekday - 1;
-    }
-
-    const safeId = Number(course.id.toString().slice(-9));
-
-    // Kumpulan kalimat bacotan random biar nggak bosen
-    const bacotanTitel = [
-      "🚨 WOI BANGUN MATKUL! 🚨",
-      "💀 DOSEN UDAH OTW! 💀",
-      "🏃‍♂️ GASS KAMPUS SEKARANG! 🏃‍♂️",
-      "⚠️ JATAH ABSEN UDAH NIPIS! ⚠️"
-    ];
-    
-    const bacotanBody = [
-      `Buruan ke ruang ${course.room}! Matkul ${course.name} mulai jam ${course.time}. Jangan nitip absen mulu lu!`,
-      `Bentar lagi ${course.name} jam ${course.time}. Kalo lu telat mending gausah masuk sekalian! Gas ruang ${course.room} cepet!`,
-      `Woi! ${course.name} 15 menit lagi! Cuci muka pake air es terus lari ke ${course.room} sekarang!`,
-      `Jangan mager! Dosen ${course.lecturer ? course.lecturer : 'lu'} bentar lagi masuk ruang ${course.room} jam ${course.time}. Cepet!!`
-    ];
-
-    // Pilih bacotan secara acak
-    const randomIdx = Math.floor(Math.random() * bacotanTitel.length);
-
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: safeId, 
-          title: bacotanTitel[randomIdx],
-          body: bacotanBody[randomIdx],
-          channelId: 'channel_matkul_brutal', 
-          
-          // Biar notifnya tetep nyebelin dan gak gampang ke-swipe kepencet
-          autoCancel: false,
-          iconColor: '#FF4500', // Warna orange kemerahan
-          
-          schedule: {
-            on: {
-              weekday: weekday,
-              hour: dateObj.getHours(),
-              minute: dateObj.getMinutes()
-            }
-          }
-        }
-      ]
-    });
-    console.log(`Pengingat matkul ${course.name} disetel mingguan pada hari ke-${weekday} jam ${dateObj.getHours()}:${dateObj.getMinutes()}`);
-  };
-
-  const cancelMatkulNotification = async (id: number) => {
-    const safeId = Number(id.toString().slice(-9));
-    await LocalNotifications.cancel({ notifications: [{ id: safeId }] });
-  };
-  // ------------------------------------
-  
-  const addCourse = (course: Omit<Course, 'id'>) => {
-    const newCourse = { id: Date.now(), ...course }; 
-    courses.value.push(newCourse);
-    saveCourses();
-    scheduleMatkulNotification(newCourse); 
-  };
-
-  const updateCourse = (id: number, updatedCourse: Partial<Course>) => {
+  const updateCourse = async (id: number, updatedCourse: Partial<Course>) => {
     const index = courses.value.findIndex(c => c.id === id);
     if (index !== -1) {
-      courses.value[index] = { ...courses.value[index], ...updatedCourse };
-      saveCourses();
-      scheduleMatkulNotification(courses.value[index]); 
+      const merged = { ...courses.value[index], ...updatedCourse };
+      try {
+        const db = databaseService.getDb();
+        if (!db) return; // ANTI-CRASH
+        await db.run(`UPDATE courses SET name=?, lecturer=?, day=?, time=?, endTime=?, room=? WHERE id=?`,
+          [merged.name, merged.lecturer, merged.day, merged.time, merged.endTime || '', merged.room, id]);
+        courses.value[index] = merged;
+        scheduleMatkulNotif(merged);
+      } catch(e) { console.error('Gagal update matkul', e); }
     }
   };
 
-  const deleteCourse = (id: number) => {
-    courses.value = courses.value.filter(c => c.id !== id);
-    saveCourses();
-    cancelMatkulNotification(id); 
+  const deleteCourse = async (id: number) => {
+    try {
+      const db = databaseService.getDb();
+      if (!db) return; // ANTI-CRASH
+      await db.run('DELETE FROM courses WHERE id=?', [id]);
+      courses.value = courses.value.filter(c => c.id !== id);
+      cancelMatkulNotif(id);
+    } catch(e) { console.error('Gagal hapus matkul', e); }
   };
 
-  const importCourses = (newCourses: Course[]) => {
+  const importCourses = async (newCourses: Course[]) => {
+    const db = databaseService.getDb();
+    if (!db) return;
+    for (const course of newCourses) {
+      await db.run(`INSERT OR REPLACE INTO courses (id, name, lecturer, day, time, endTime, room) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [course.id, course.name, course.lecturer, course.day, course.time, course.endTime || '', course.room]);
+    }
     courses.value = newCourses;
-    saveCourses();
-    newCourses.forEach(c => scheduleMatkulNotification(c));
+    newCourses.forEach(c => scheduleMatkulNotif(c));
   };
 
-  onMounted(loadCourses);
-
-  return { courses, addCourse, updateCourse, deleteCourse, importCourses };
+  return { courses, loadCourses, addCourse, updateCourse, deleteCourse, importCourses };
 }

@@ -7,18 +7,24 @@
     </ion-header>
 
     <ion-content class="ion-padding">
-      <ion-list v-if="courses.length > 0" ref="listRef">
-        <ion-item-sliding v-for="course in courses" :key="course.id">
-          <ion-item>
+      <ion-refresher slot="fixed" @ionRefresh="handleRefresh">
+        <ion-refresher-content></ion-refresher-content>
+      </ion-refresher>
+
+      <ion-list v-if="courses.length > 0" ref="listRef" class="custom-list">
+        <ion-item-sliding v-for="course in courses" :key="course.id" class="course-card">
+          <ion-item lines="none">
             <ion-icon :icon="bookOutline" slot="start" color="primary"></ion-icon>
             <ion-label>
               <h2>{{ course.name }}</h2>
-              <p>{{ course.lecturer }} 
-                <span v-if="course.time"> • {{ course.time }}<template v-if="course.endTime">-{{ course.endTime }}</template></span>
-                <span v-if="course.room"> • {{ course.room }}</span>
+              <p class="meta-text">
+                <ion-icon :icon="personOutline" class="micro-icon"></ion-icon> {{ course.lecturer }} <br/>
+                <ion-icon :icon="timeOutline" class="micro-icon"></ion-icon> 
+                <span v-if="course.time">{{ course.time }}<template v-if="course.endTime"> - {{ course.endTime }}</template></span>
+                <span v-if="course.room"> | Ruang: {{ course.room }}</span>
               </p>
             </ion-label>
-            <ion-badge slot="end" color="medium">{{ course.day }}</ion-badge>
+            <ion-badge slot="end" color="dark" class="day-badge">{{ course.day }}</ion-badge>
           </ion-item>
 
           <ion-item-options side="end">
@@ -34,7 +40,7 @@
 
       <div v-else class="empty-state">
         <ion-icon :icon="schoolOutline" class="large-icon"></ion-icon>
-        <p>Belum ada jadwal kuliah.</p>
+        <p>Belum ada jadwal kuliah. Tambahkan sekarang!</p>
       </div>
 
       <course-modal 
@@ -45,35 +51,43 @@
         @save="handleSave"
       />
 
-        <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-      <ion-fab-button color="primary" @click="openModal">
-        <ion-icon :icon="add"></ion-icon>
-      </ion-fab-button>
-    </ion-fab>
-
+      <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+        <ion-fab-button color="primary" @click="openModal(null)">
+          <ion-icon :icon="add"></ion-icon>
+        </ion-fab-button>
+      </ion-fab>
     </ion-content>
   </ion-page>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import { 
   IonPage, IonHeader, IonToolbar, IonTitle, IonContent, 
   IonList, IonItem, IonLabel, IonIcon, IonBadge, IonFab, IonFabButton,
-  IonItemSliding, IonItemOptions, IonItemOption
+  IonItemSliding, IonItemOptions, IonItemOption, IonRefresher, IonRefresherContent
 } from '@ionic/vue';
-import { bookOutline, schoolOutline, add, trash, createOutline } from 'ionicons/icons';
+import { bookOutline, schoolOutline, add, trash, createOutline, timeOutline, personOutline } from 'ionicons/icons';
 import { useCourses, Course } from '@/composables/useCourses';
 import CourseModal from '@/components/CourseModal.vue';
 
-const { courses, addCourse, updateCourse, deleteCourse } = useCourses();
+const { courses, loadCourses, addCourse, updateCourse, deleteCourse } = useCourses();
 
 const isModalOpen = ref(false);
 const editingId = ref<number | null>(null);
 const selectedCourse = ref<any>(null);
 const listRef = ref<any>(null);
 
-// Fungsi pembantu untuk menutup geseran list
+onMounted(async () => {
+  await loadCourses();
+});
+
+// Algoritma Pull-to-Refresh untuk mereset query DB
+const handleRefresh = async (event: any) => {
+  await loadCourses();
+  event.target.complete();
+};
+
 const closeSliding = () => {
   if (listRef.value && listRef.value.$el) {
     listRef.value.$el.closeSlidingItems();
@@ -81,18 +95,10 @@ const closeSliding = () => {
 };
 
 const openModal = (course: Course | null) => {
-  closeSliding(); // Menutup geseran saat tombol edit di-klik
-  
+  closeSliding(); 
   if (course) {
     editingId.value = course.id;
-    selectedCourse.value = { 
-      name: course.name, 
-      lecturer: course.lecturer, 
-      day: course.day,
-      time: course.time,
-      endTime: course.endTime, // BUG FIX: endTime ditambahkan agar tidak hilang saat diedit
-      room: course.room
-    };
+    selectedCourse.value = { ...course };
   } else {
     editingId.value = null;
     selectedCourse.value = null;
@@ -100,23 +106,51 @@ const openModal = (course: Course | null) => {
   isModalOpen.value = true;
 };
 
-// Fungsi perantara hapus untuk menutup geseran
-const handleDelete = (id: number) => {
-  closeSliding(); // Menutup geseran saat dihapus
-  deleteCourse(id);
+const handleDelete = async (id: number) => {
+  closeSliding(); 
+  await deleteCourse(id);
 };
 
-const handleSave = (data: any) => {
+const handleSave = async (data: any) => {
   if (editingId.value) {
-    updateCourse(editingId.value, data);
+    await updateCourse(editingId.value, data);
   } else {
-    addCourse(data);
+    await addCourse(data);
   }
   isModalOpen.value = false;
 };
 </script>
 
 <style scoped>
-.empty-state { text-align: center; margin-top: 100px; color: #888; }
-.large-icon { font-size: 64px; margin-bottom: 10px; color: #ccc; }
+/* DESAIN UPGRADE: UI Lebih modern, mirip aplikasi premium */
+.custom-list { background: transparent; }
+
+.course-card {
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--ion-item-background);
+  border: 1px solid var(--ion-border-color);
+  overflow: hidden;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+}
+
+.meta-text {
+  font-size: 13px;
+  color: #aaa;
+  margin-top: 5px;
+  line-height: 1.6;
+}
+
+.micro-icon { font-size: 12px; vertical-align: middle; margin-right: 2px; }
+
+.day-badge {
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.empty-state { text-align: center; margin-top: 30vh; color: #888; }
+.large-icon { font-size: 80px; margin-bottom: 15px; color: #444; opacity: 0.5; }
 </style>

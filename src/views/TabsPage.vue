@@ -19,6 +19,10 @@
           <ion-label>Matkul</ion-label>
         </ion-tab-button>
 
+        <ion-tab-button tab="settings" href="/tabs/settings">
+          <ion-icon :icon="settingsOutline" />
+          <ion-label>Pengaturan</ion-label>
+        </ion-tab-button>
         
       </ion-tab-bar>
     </ion-tabs>
@@ -28,5 +32,5 @@
 <script setup lang="ts">
 import { IonTabBar, IonTabButton, IonTabs, IonLabel, IonIcon, IonPage, IonRouterOutlet } from '@ionic/vue';
 // Import icon libraryOutline
-import { homeOutline, listOutline, libraryOutline } from 'ionicons/icons';
+import { homeOutline, listOutline, libraryOutline, settingsOutline } from 'ionicons/icons';
 </script>

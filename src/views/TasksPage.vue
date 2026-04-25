@@ -2,8 +2,8 @@
   <ion-page>
     <ion-header>
       <ion-toolbar>
-  <ion-title>Daftar Tugas</ion-title>
-</ion-toolbar>
+        <ion-title>Daftar Tugas</ion-title>
+      </ion-toolbar>
       <ion-toolbar>
         <ion-searchbar v-model="searchQuery" placeholder="Cari tugas..." class="simple-search"></ion-searchbar>
       </ion-toolbar>
@@ -11,10 +11,14 @@
 
     <ion-content class="ion-padding">
       
-      <ion-list v-if="filteredTasks.length > 0" ref="listRef">
-        <ion-item-sliding v-for="task in filteredTasks" :key="task.id">
+      <ion-refresher slot="fixed" @ionRefresh="handleRefresh">
+        <ion-refresher-content></ion-refresher-content>
+      </ion-refresher>
+
+      <ion-list v-if="filteredTasks.length > 0" ref="listRef" class="custom-list">
+        <ion-item-sliding v-for="task in filteredTasks" :key="task.id" class="task-card">
           
-          <ion-item>
+          <ion-item lines="none">
             <ion-checkbox 
               slot="start" 
               :checked="task.completed" 
@@ -23,12 +27,12 @@
 
             <ion-label class="ion-text-wrap" :class="{ 'task-done': task.completed }">
               <h2>{{ task.title }}</h2>
-            <p>
-              {{ getCourseName(task.courseId) }} 
-              <ion-text :color="getDeadlineStatus(task.dueDate).color" v-if="task.dueDate">
-                • {{ getDeadlineStatus(task.dueDate).label }}
-              </ion-text>
-            </p>
+              <p class="meta-text">
+                <ion-icon :icon="bookOutline" class="micro-icon"></ion-icon> {{ getCourseName(task.courseId) }} <br/>
+                <ion-text :color="getDeadlineStatus(task.dueDate).color" v-if="task.dueDate">
+                  <ion-icon :icon="timeOutline" class="micro-icon"></ion-icon> {{ getDeadlineStatus(task.dueDate).label }}
+                </ion-text>
+              </p>
             </ion-label>
 
             <div slot="end" class="meta-end">
@@ -40,13 +44,17 @@
                 style="margin-right: 8px;"
               ></ion-icon>
 
-              <ion-badge :color="getPriorityColor(task.priority)">
+              <ion-badge :color="getPriorityColor(task.priority)" class="prio-badge">
                 {{ task.priority }}
               </ion-badge>
             </div>
           </ion-item>
 
           <ion-item-options side="end">
+            <ion-item-option color="success" @click="shareToWhatsApp(task)">
+              <ion-icon :icon="logoWhatsapp" slot="icon-only"></ion-icon>
+            </ion-item-option>
+            
             <ion-item-option color="primary" @click="editTask(task)">
               <ion-icon :icon="createOutline" slot="icon-only"></ion-icon>
             </ion-item-option>
@@ -60,7 +68,7 @@
 
       <div v-else class="empty-state">
         <ion-icon :icon="clipboardOutline" class="large-icon"></ion-icon>
-        <p>Belum ada tugas.</p>
+        <p>Belum ada tugas. Waktunya push rank!</p>
       </div>
 
       <TaskModal 
@@ -70,74 +78,62 @@
         @close="isModalOpen = false" 
         @save="handleSave" 
       />
+      
       <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-      <ion-fab-button color="primary" @click="openModal">
-        <ion-icon :icon="add"></ion-icon>
-      </ion-fab-button>
-    </ion-fab>
+        <ion-fab-button color="primary" @click="openModal">
+          <ion-icon :icon="add"></ion-icon>
+        </ion-fab-button>
+      </ion-fab>
 
     </ion-content>
   </ion-page>
 </template>
 
-<style scoped>
-/* Meniru style simple yang Anda berikan */
-.empty-state { text-align: center; margin-top: 100px; color: #888; }
-.large-icon { font-size: 64px; margin-bottom: 10px; color: #ccc; }
-
-/* Sedikit penyesuaian agar searchbar tidak terlalu tebal */
-.simple-search { --box-shadow: none; padding-top: 0; padding-bottom: 0; }
-
-/* Agar badge dan icon di kanan rapi */
-.meta-end { display: flex; align-items: center; }
-
-/* Efek Coret untuk Tugas Selesai */
-.task-done h2,
-.task-done p {
-  text-decoration: line-through;
-  color: #888; /* Warnanya dibuat sedikit redup/abu-abu agar lebih nyata efek 'selesai'-nya */
-  transition: all 0.3s ease; /* Biar animasi nyoretnya mulus */
-}
-</style>
-
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { 
   IonPage, IonHeader, IonToolbar, IonTitle, IonContent, 
   IonList, IonItem, IonLabel, IonCheckbox, IonFab, IonFabButton, IonIcon, 
-  IonItemSliding, IonItemOptions, IonItemOption, IonBadge, IonSearchbar
+  IonItemSliding, IonItemOptions, IonItemOption, IonBadge, IonSearchbar, IonText,
+  IonRefresher, IonRefresherContent, toastController
 } from '@ionic/vue';
 import { 
-  add, trash, createOutline, attachOutline, clipboardOutline 
+  add, trash, createOutline, attachOutline, clipboardOutline, timeOutline, bookOutline, logoWhatsapp
 } from 'ionicons/icons';
 import TaskModal from '@/components/TaskModal.vue';
 import { useTasks, Task } from '@/composables/useTasks';
 import { useCourses } from '@/composables/useCourses';
+import { Share } from '@capacitor/share';
 
-const { tasks, addTask, updateTask, deleteTask } = useTasks();
+const { tasks, addTask, updateTask, deleteTask, loadTasks } = useTasks();
 const { courses } = useCourses();
 
 const isModalOpen = ref(false);
 const editingId = ref<number | null>(null);
 const editingData = ref<any>(null);
 const searchQuery = ref('');
-
-// --- TAMBAHAN UNTUK FITUR TUTUP OTOMATIS GESERAN ---
 const listRef = ref<any>(null);
+
+onMounted(async () => {
+  await loadTasks();
+});
+
+const handleRefresh = async (event: any) => {
+  await loadTasks();
+  event.target.complete();
+};
 
 const closeSliding = () => {
   if (listRef.value && listRef.value.$el) {
     listRef.value.$el.closeSlidingItems();
   }
 };
-// ---------------------------------------------------
-// Helpers
+
 const getCourseName = (id: number | null) => {
   const c = courses.value.find(x => x.id === id);
   return c ? c.name : 'Umum';
 };
 
-// Filter & Sorting Logic
 const filteredTasks = computed(() => {
   let res = [...tasks.value]; 
 
@@ -152,9 +148,7 @@ const filteredTasks = computed(() => {
 
   return res.sort((a, b) => {
     if (a.completed !== b.completed) return a.completed ? 1 : -1;
-
     const getPrioValue = (p: string) => (p === 'Tinggi' ? 3 : p === 'Sedang' ? 2 : 1);
-    
     const getDaysDiff = (dateStr: string) => {
       if (!dateStr) return 999;
       const diff = new Date(dateStr).getTime() - new Date().getTime();
@@ -168,7 +162,6 @@ const filteredTasks = computed(() => {
   });
 });
 
-
 const getPriorityColor = (p: string) => {
   if (p === 'Tinggi') return 'danger';
   if (p === 'Sedang') return 'warning';
@@ -177,7 +170,6 @@ const getPriorityColor = (p: string) => {
 
 const getDeadlineStatus = (dateStr: string) => {
   if (!dateStr) return { label: '', color: 'medium' };
-  
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const deadline = new Date(dateStr);
@@ -198,33 +190,93 @@ const formatDate = (date: string) => {
   return new Date(date).toLocaleDateString('id-ID', options);
 };
 
-// Actions
+// 🔥 ALGORITMA SHARE NATIVE (LEBIH INFORMATIF & RAPI)
+const shareToWhatsApp = async (task: Task) => {
+  closeSliding();
+  
+  const courseName = getCourseName(task.courseId);
+  const deadline = task.dueDate ? formatDate(task.dueDate) : 'Tidak ada batas waktu';
+  const notes = task.description ? task.description : 'Tidak ada catatan tambahan.';
+  
+  // Format teks rapi, minim icon, dan terlihat formal
+  const textMessage = `[INFO TUGAS KULIAH]\n\n` +
+                      `Mata Kuliah   : ${courseName}\n` +
+                      `Judul Tugas   : ${task.title}\n` +
+                      `Tenggat Waktu : ${deadline}\n` +
+                      `Prioritas     : ${task.priority}\n\n` +
+                      `Detail / Catatan:\n${notes}\n\n` +
+                      `Just Ingfo, Terima kasih!`;
+
+  try {
+    // Memanggil UI Share bawaan Sistem Operasi (Android/iOS)
+    await Share.share({
+      title: 'Bagikan Detail Tugas',
+      text: textMessage,
+      dialogTitle: 'Bagikan informasi tugas ke...'
+    });
+  } catch (error) {
+    const toast = await toastController.create({
+      message: 'Gagal membuka menu bagikan.',
+      duration: 2000,
+      color: 'danger'
+    });
+    toast.present();
+  }
+};
+
 const openModal = () => { 
-  closeSliding(); // Tutup geseran jika ada yang terbuka
+  closeSliding();
   editingId.value = null; 
   editingData.value = null; 
   isModalOpen.value = true; 
 };
 
 const editTask = (task: Task) => { 
-  closeSliding(); // Tutup geseran sebelum edit
+  closeSliding();
   editingId.value = task.id; 
   editingData.value = task; 
   isModalOpen.value = true; 
 };
 
-const handleSave = (formData: any) => {
-  if (editingId.value) updateTask(editingId.value, formData);
-  else addTask(formData);
+const handleSave = async (formData: any) => {
+  if (editingId.value) await updateTask(editingId.value, formData);
+  else await addTask(formData);
   isModalOpen.value = false;
 };
 
-const handleDelete = (id: number) => {
-  closeSliding(); // Tutup geseran sebelum hapus
-  deleteTask(id);
+const handleDelete = async (id: number) => {
+  closeSliding();
+  await deleteTask(id);
 };
 
-const toggleComplete = (task: Task) => {
-  updateTask(task.id, { completed: !task.completed });
+const toggleComplete = async (task: Task) => {
+  await updateTask(task.id, { completed: !task.completed });
 };
 </script>
+
+<style scoped>
+.custom-list { background: transparent; padding-bottom: 80px; }
+
+.task-card {
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--ion-item-background);
+  border: 1px solid var(--ion-border-color);
+  box-shadow: 0 4px 6px rgba(0,0,0,0.15);
+  overflow: hidden;
+}
+
+.meta-text { font-size: 13px; color: #aaa; margin-top: 5px; line-height: 1.5; }
+.micro-icon { font-size: 12px; vertical-align: middle; margin-right: 3px; }
+
+.simple-search { --box-shadow: none; padding-top: 0; padding-bottom: 0; }
+.meta-end { display: flex; align-items: center; }
+
+.prio-badge { border-radius: 8px; padding: 5px 8px; font-size: 11px; }
+
+.empty-state { text-align: center; margin-top: 30vh; color: #888; }
+.large-icon { font-size: 80px; margin-bottom: 15px; color: #444; opacity: 0.5; }
+
+.task-done h2 { text-decoration: line-through; color: #666; transition: all 0.3s ease; }
+.task-done p { text-decoration: line-through; opacity: 0.5; transition: all 0.3s ease; }
+</style>

@@ -49,7 +49,7 @@
         <div class="rich-container">
           <ion-textarea 
             v-model="form.description" 
-            :rows="4" 
+            :auto-grow="true"
             placeholder="Tulis detail tugas di sini..."
             class="custom-textarea"
           ></ion-textarea>
@@ -201,20 +201,21 @@ const save = () => emit('save', form.value);
 .text-danger { color: var(--ion-color-danger); }
 
 /* 2. Styling AREA CATATAN (Putih Kontras agar teks hitam terlihat jelas) */
+/* 2. Styling AREA CATATAN (Elegan & Dark Mode Friendly) */
 .rich-input-wrapper { margin-top: 15px; }
 
 .rich-label {
   font-size: 12px; 
-  color: #bbb; /* Warna terang di atas latar belakang gelap modal */
+  color: #bbb; 
   margin-left: 5px; 
   margin-bottom: 5px; 
   display: block;
 }
 
 .rich-container {
-  border: 1px solid #444;
+  border: 1px solid var(--ion-color-step-150, #333);
   border-radius: 8px;
-  background: #ffffff !important; /* PAKSA PUTIH untuk area catatan */
+  background: var(--ion-color-step-50, #1a1a1a) !important; /* Abu-abu gelap elegan, BUKAN putih */
   display: flex; 
   flex-direction: column;
   overflow: hidden;
@@ -224,45 +225,46 @@ const save = () => emit('save', form.value);
   --padding-start: 12px; 
   --padding-end: 12px; 
   --padding-top: 12px;
-  --color: #000000 !important; /* PAKSA TEKS HITAM */
-  --placeholder-color: #666666 !important;
+  --padding-bottom: 12px;
+  --color: #ffffff !important; /* Teks putih agar terbaca di tema gelap */
+  --placeholder-color: #888888 !important;
   border: none; 
   margin: 0;
 }
 
-/* 3. Attachment Chips (Di dalam kotak putih catatan) */
+/* 3. Attachment Chips */
 .attachments-area {
   display: flex; 
   flex-wrap: wrap; 
   gap: 8px; 
-  padding: 0 12px 8px 12px;
+  padding: 0 12px 12px 12px;
 }
 
 .file-chip {
-  background: #f0f2f5; 
-  border: 1px solid #dcdcdc;
+  background: var(--ion-color-step-100, #262626); /* Gelap sedikit menonjol */
+  border: 1px solid #444;
   border-radius: 20px; 
   padding: 6px 10px;
   display: flex; 
   align-items: center; 
   font-size: 11px; 
   cursor: pointer;
-  color: #333 !important; /* Teks chip juga harus gelap */
+  color: #e0e0e0 !important; /* Teks chip abu-abu terang */
 }
 
-.chip-icon { font-size: 16px; margin-right: 6px; color: #555; }
-.chip-text { max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #333; }
+.chip-icon { font-size: 16px; margin-right: 6px; color: #aaa; }
+.chip-text { max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e0e0e0; }
 
-/* 4. Toolbar Bawah (Bagian dari kotak catatan putih) */
+/* 4. Toolbar Bawah */
 .rich-toolbar {
-  border-top: 1px solid #ddd; 
+  border-top: 1px solid #333; 
   padding: 4px 8px;
   display: flex; 
   align-items: center; 
-  background: #f0f0f0; 
+  background: var(--ion-color-step-50, #1a1a1a); 
 }
 
-.placeholder-text { font-size: 11px; color: #999; margin-left: 8px; font-style: italic; }
+.placeholder-text { font-size: 11px; color: #777; margin-left: 8px; font-style: italic; }
 
 .btn-save { margin-top: 20px; --border-radius: 8px; font-weight: bold; }
 </style>
